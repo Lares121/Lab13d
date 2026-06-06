@@ -1,0 +1,75 @@
+# Laboratorium 13D - Stack LEMP + phpMyAdmin z wykorzystaniem Docker Secrets
+# Autor: Bartosz Owczarczyk
+# Dane wrazliwe (hasla MySQL) sa przekazywane jako secrets, a nie jako zwykle
+# zmienne srodowiskowe. Sekrety montowane sa w kontenerze w /run/secrets/<nazwa>.
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: lab13d_nginx
+    ports:
+      - "4001:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./src:/var/www/html:ro
+    depends_on:
+      - php
+    networks:
+      - frontend
+      - backend
+
+  php:
+    image: php:8.3-fpm-alpine
+    container_name: lab13d_php
+    volumes:
+      - ./src:/var/www/html
+    networks:
+      - backend
+
+  mysql:
+    image: mysql:8.4
+    container_name: lab13d_mysql
+    # Zamiast MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD uzywamy wariantow *_FILE,
+    # ktore czytaja haslo z pliku sekretu zamontowanego w /run/secrets/.
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+      MYSQL_DATABASE: appdb
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_root_password
+      - db_password
+    volumes:
+      - dbdata:/var/lib/mysql
+    networks:
+      - backend
+
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    container_name: lab13d_phpmyadmin
+    ports:
+      - "6001:80"
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+    depends_on:
+      - mysql
+    networks:
+      - backend
+
+networks:
+  frontend:
+    driver: bridge
+  backend:
+    driver: bridge
+
+volumes:
+  dbdata:
+    driver: local
+
+# top-level secrets - powiazanie nazwy sekretu z plikiem zrodlowym w katalogu projektu
+secrets:
+  db_root_password:
+    file: ./secrets/db_root_password.txt
+  db_password:
+    file: ./secrets/db_password.txt
